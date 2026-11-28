@@ -38,7 +38,7 @@ const fmt=t=>new Date(t).toLocaleString([], {weekday:'short',day:'numeric',month
 const H=async s=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)))].map(b=>b.toString(16).padStart(2,'0')).join('').slice(0,16);
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const ICON={task:'📝',test:'🧪',exam:'🎓',meeting:'👥',other:'⭐'};
-let me=null,ev=[],sl=[],bk=[],kids=[],rates={},kh={},kid=null,kidLoaded=false,ck='',tab='cal',selD=ymd(Date.now()),calM=new Date(new Date().getFullYear(),new Date().getMonth(),1),mon=ymd(Date.now()).slice(0,7),pick=null,started=0,first=true,actx=null;
+let me=null,ev=[],sl=[],bk=[],kids=[],rates={},kh={},kid=null,kidLoaded=false,ck='',tab='cal',selD=ymd(Date.now()),calM=new Date(new Date().getFullYear(),new Date().getMonth(),1),mon=ymd(Date.now()).slice(0,7),pick=null,msg='',started=0,first=true,actx=null;
 const fired=new Set((()=>{try{return JSON.parse(localStorage.getItem('f')||'[]')}catch(e){return[]}})());
 const mark=k=>{fired.add(k);try{localStorage.setItem('f',JSON.stringify([...fired].slice(-300)))}catch(e){}};
 const hash=()=>location.hash.slice(1),isKid=()=>hash()&&hash()!=='owner'&&!hash().startsWith('confirm-');
@@ -89,11 +89,12 @@ const A={
  addFile:id=>{const t=g('ft_'+id),u=g('fu_'+id);if(!t||!/^https:\/\//.test(u))return alert('Add a title and an https:// link (e.g. Google Drive share link)');updateDoc(doc(db,'children',id),{files:[...(kids.find(k=>k.id===id).files||[]),{t,u}]})},
  delFile:(v)=>{const[id,i]=v.split('|');updateDoc(doc(db,'children',id),{files:(kids.find(k=>k.id===id).files||[]).filter((_,j)=>j!=i)})},
  copy:v=>navigator.clipboard.writeText(location.origin+location.pathname+'#'+v).then(()=>alert('Link copied')),
- ok:async id=>{const b=bk.find(x=>x.id===id),d=ymd(b.start),s=dt(d,g('s_'+id)),e=dt(d,g('e_'+id));if(e<=s)return alert('End must be after start');await updateDoc(doc(db,'bookings',id),{status:'confirmed',start:s,end:e})},
+ ok:async id=>{const b=bk.find(x=>x.id===id),d=ymd(b.start),s=dt(d,g('s_'+id)),e=dt(d,g('e_'+id));if(e<=s)return alert('End must be after start');await updateDoc(doc(db,'bookings',id),{status:'confirmed',start:s,end:e});const k=kidOf(b);msg=`Hi! Class for ${k.name||'your child'} is confirmed ✅ on ${new Date(s).toLocaleDateString([],{weekday:'long',day:'numeric',month:'long'})} from ${hm(s)} to ${hm(e)}.`;try{await navigator.clipboard.writeText(msg)}catch(x){}render()},
+ cm:()=>navigator.clipboard.writeText(msg).then(()=>alert('Copied')),cl:()=>{msg='';render()},
  sv:async id=>{const b=bk.find(x=>x.id===id),d=ymd(b.start),s=dt(d,g('s_'+id)),e=dt(d,g('e_'+id));if(e<=s)return alert('End must be after start');await updateDoc(doc(db,'bookings',id),{start:s,end:e})},
  no:id=>confirm('Decline and free this slot?')&&deleteDoc(doc(db,'bookings',id)),
  ics:()=>{const z=t=>new Date(t).toISOString().replace(/[-:]|\.\d+/g,''),L=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Planner//EN'];
-   [...ev.map(e=>({t:e.title,s:e.start,e:e.end,m:e.rem??15})),...bk.filter(b=>b.status==='confirmed').map(b=>({t:'Class: '+(kidOf(b).name||''),s:b.start,e:b.end,m:15}))].forEach((x,i)=>L.push('BEGIN:VEVENT','UID:'+i+x.s+'@planner','DTSTAMP:'+z(Date.now()),'DTSTART:'+z(x.s),'DTEND:'+z(x.e),'SUMMARY:'+x.t.replace(/[,;\n]/g,' '),'BEGIN:VALARM','TRIGGER:-PT'+x.m+'M','ACTION:AUDIO','END:VALARM','BEGIN:VALARM','TRIGGER:-PT'+x.m+'M','ACTION:DISPLAY','DESCRIPTION:Reminder','END:VALARM','END:VEVENT'));
+   [...ev.map(e=>({id:e.id,t:e.title,s:e.start,e:e.end,m:e.rem??15})),...bk.filter(b=>b.status==='confirmed').map(b=>({id:b.id,t:'Class: '+(kidOf(b).name||''),s:b.start,e:b.end,m:15}))].forEach((x,i)=>L.push('BEGIN:VEVENT','UID:'+x.id+'@planner','DTSTAMP:'+z(Date.now()),'DTSTART:'+z(x.s),'DTEND:'+z(x.e),'SUMMARY:'+x.t.replace(/[,;\n]/g,' '),'BEGIN:VALARM','TRIGGER:-PT'+x.m+'M','ACTION:AUDIO','END:VALARM','BEGIN:VALARM','TRIGGER:-PT'+x.m+'M','ACTION:DISPLAY','DESCRIPTION:Reminder','END:VALARM','END:VEVENT'));
    L.push('END:VCALENDAR');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([L.join('\r\n')],{type:'text/calendar'}));a.download='planner.ics';a.click()},
  pick:v=>{pick=v;render()},
  book:async()=>{const s=sl.find(x=>x.id===pick);if(!s)return alert('Choose a slot first');if(s.start-Date.now()<432e5)return alert('Bookings close 12 hours before class');
@@ -119,6 +120,7 @@ function sess(b){return`<div class="it" style="flex-wrap:wrap"><div><b>${esc(kid
 function ownerHTML(){
   const T=[['cal','Calendar'],['add','Add'],['slots','Slots'],['kids','Kids'],['pay','Pay']],pend=bk.filter(b=>b.status==='pending').sort((x,y)=>x.start-y.start);
   let h=`<h1>🗓️ Planner ${B('out','Sign out','','s')}</h1>`;
+  if(msg)h+=`<div class="card" style="border-color:var(--ok)"><h2>✅ Confirmed — copy &amp; paste</h2><p>${esc(msg)}</p>${B('cm','Copy text','','p')} ${B('cl','Close')}</div>`;
   if(pend.length)h+=`<div class="card" style="border-color:var(--ac)"><h2>🔔 Booking requests</h2>${pend.map(b=>{const k=kidOf(b);return`<div class="it" style="flex-wrap:wrap"><div><b>${esc(k.name||'Unknown child')}</b> · ${esc(fmt(b.start))}<div class="mu">${hrs(b)} h · Rs ${Math.round(hrs(b)*(rates[k.id]||0))}</div></div><div><input type="time" id="s_${b.id}" value="${hm(b.start)}" style="width:92px"> <input type="time" id="e_${b.id}" value="${hm(b.end)}" style="width:92px"> ${B('ok','Confirm',b.id,'p s')} ${B('no','Decline',b.id,'s')}</div></div>`}).join('')}</div>`;
   h+=`<nav>${T.map(([k,l])=>B('tab',l,k,tab===k?'on':'')).join('')}</nav>`;
   if(tab==='cal'){const y=calM.getFullYear(),m=calM.getMonth(),fd=calM.getDay(),n=new Date(y,m+1,0).getDate(),it=items().filter(i=>!i.mu);let c='';for(let i=0;i<fd;i++)c+='<div></div>';
