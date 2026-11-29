@@ -42,10 +42,13 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const hp=m=>{const x=pk(m),h=x.getUTCHours();return (h%12||12)+':'+P(x.getUTCMinutes())+' '+(h<12?'AM':'PM')};
 const sid=a=>ymd(a).replace(/-/g,'')+hm(a).replace(':',''),blocks=(s,e)=>{const o=[];for(let a=s;a<e;a+=18e5)o.push(sid(a));return o};
 function retake(id,os,oe,ns,ne){const o=blocks(os,oe),n=blocks(ns,ne),w=writeBatch(db);o.filter(x=>!n.includes(x)).forEach(x=>w.delete(doc(db,'taken',x)));n.filter(x=>!o.includes(x)).forEach(x=>w.set(doc(db,'taken',x),{b:id}));return w.commit().catch(()=>{})}
-const strip=(cur,act,dots=[])=>{const b=dt(ymd(Date.now()),'00:00');return`<div class="ds">${[...Array(14)].map((_,i)=>{const d=ymd(b+i*864e5);return`<button class="${d===cur?'on':''}" data-a="${act}" data-v="${d}">${dl(dt(d,'12:00'),{weekday:'short'})}<br><b>${+d.slice(8)}</b><br><small>${dots.includes(d)?'●':'&nbsp;'}</small></button>`}).join('')}</div>`};
+const mDays=m=>{const[y,mo]=m.split('-').map(Number),n=new Date(y,mo,0).getDate();return[...Array(n)].map((_,i)=>m+'-'+P(i+1))};
+const strip=(cur,act,dots=[],m=cur.slice(0,7))=>`<div class="ds">${mDays(m).map(d=>`<button class="${d===cur?'on':''}" data-a="${act}" data-v="${d}">${dl(dt(d,'12:00'),{weekday:'short'})}<br><b>${+d.slice(8)}</b><br><small>${dots.includes(d)?'●':'&nbsp;'}</small></button>`).join('')}</div>`;
+const months12=()=>{const[y,m]=ymd(Date.now()).slice(0,7).split('-').map(Number);return[...Array(12)].map((_,i)=>{const t=m-1+i;return(y+Math.floor(t/12))+'-'+P(t%12+1)})};
+const msel=(id,val,list)=>`<select id="${id}">${list.map(x=>`<option value="${x}" ${x===val?'selected':''}>${dl(dt(x+'-15','12:00'),{month:'long',year:'numeric'})}</option>`).join('')}</select>`;
 const grid=(day,f)=>{const a0=dt(day,'00:00');let h='<div class="sg">';for(let i=0;i<48;i++){const s=a0+i*18e5;h+=f(s,s+18e5,sid(s))}return h+'</div>'};
 const ICON={task:'📝',test:'🧪',exam:'🎓',meeting:'👥',other:'⭐'};
-let me=null,ev=[],sl=[],bk=[],kids=[],rates={},kh={},kid=null,kidLoaded=false,ck='',tab='cal',selD=ymd(Date.now()),calM=new Date(new Date().getFullYear(),new Date().getMonth(),1),mon=ymd(Date.now()).slice(0,7),pick=null,msg='',msgTo='',ph={},sel=[],pd='',okm='',started=0,first=true,actx=null;
+let me=null,ev=[],sl=[],bk=[],kids=[],rates={},kh={},kid=null,kidLoaded=false,ck='',tab='cal',selD=ymd(Date.now()),calM=new Date(new Date().getFullYear(),new Date().getMonth(),1),mon=ymd(Date.now()).slice(0,7),pick=null,msg='',msgTo='',ph={},sel=[],pd='',okm='',pdays=[],started=0,first=true,actx=null;
 const fired=new Set((()=>{try{return JSON.parse(localStorage.getItem('f')||'[]')}catch(e){return[]}})());
 const mark=k=>{fired.add(k);try{localStorage.setItem('f',JSON.stringify([...fired].slice(-300)))}catch(e){}};
 const hash=()=>location.hash.slice(1),isKid=()=>hash()&&hash()!=='owner'&&!hash().startsWith('confirm-');
@@ -127,31 +130,31 @@ const A={
  book:async()=>{const S=sel.map(id=>sl.find(x=>x.id===id)).filter(Boolean).sort((a,b)=>a.start-b.start);
    if(S.length<2)return alert('Please pick at least 2 boxes (1 hour minimum)');
    if(!S.every((x,i)=>!i||x.start===S[i-1].end))return alert('Please pick boxes that are next to each other');
-   if(S[0].start-Date.now()<432e5)return alert('Bookings close 12 hours before class');
+   if(S[0].start-Date.now()<864e5)return alert('Bookings close 24 hours before class');
    const id=S[0].id,st=S[0].start,en=S[S.length-1].end,w=writeBatch(db);
    w.set(doc(db,'bookings',id),{ck,start:st,end:en,status:'pending',at:Date.now()});S.forEach(x=>w.set(doc(db,'taken',x.id),{b:id}));
    try{await w.commit();sel=[];okm=`Class request for ${kid.name}: ${dl(st,{weekday:'long',day:'numeric',month:'long'})}, ${hp(st)} to ${hp(en)} (Pakistan time). Waiting for the teacher’s confirmation.`;mail(kid.name,st,id);render()}catch(e){sel=[];alert('Sorry, one of those boxes was just taken. Please pick again.');render()}}
 };
 document.onclick=e=>{const b=e.target.closest('[data-a]');if(b)A[b.dataset.a](b.dataset.v)};
-document.onchange=e=>{if(e.target.id==='dd'){selD=e.target.value||selD}else if(e.target.id==='mon'){mon=e.target.value||mon}else return;e.target.blur();render()};
+document.onchange=e=>{if(e.target.id==='dd'){selD=e.target.value||selD}else if(e.target.id==='mon'){mon=e.target.value||mon}else if(e.target.id==='ms'){const v=e.target.value;selD=v===ymd(Date.now()).slice(0,7)?ymd(Date.now()):v+'-01'}else if(e.target.id==='pms'){const v=e.target.value;pd=pdays.find(d=>d.startsWith(v))||v+'-01';sel=[]}else return;e.target.blur();render()};
 const B=(a,l,v='',c='')=>`<button class="${c}" data-a="${a}" data-v="${esc(v)}">${l}</button>`;
 
 /* ===== render ===== */
 function render(){const a=document.activeElement;if(a&&/INPUT|SELECT/.test(a.tagName)&&$('#app').contains(a)&&a.id!=='pick')return;
-  $('#app').innerHTML=isKid()?kidHTML():!me||me.isAnonymous?`<div class="card"><h2>Teacher sign-in</h2>${B('login','Sign in with Google','','p')}</div>`:!isOwner()?`<div class="card">This Google account isn’t authorised. ${B('out','Sign out')}</div>`:ownerHTML()}
+  $('#app').innerHTML=isKid()?kidHTML():!me||me.isAnonymous?`<div class="card"><h2>Teacher sign-in</h2>${B('login','Sign in with Google','','p')}</div>`:!isOwner()?`<div class="card">This Google account isn’t authorised. ${B('out','Sign out')}</div>`:ownerHTML();{const o=document.querySelector('.ds .on');if(o)o.scrollIntoView({inline:'center',block:'nearest'})}}
 function kidHTML(){
   if(!kidLoaded||!ck)return'<div class="card">Loading…</div>';if(!kid)return'<div class="card">This link isn’t valid. Please ask your teacher for a new one.</div>';
-  const n=Date.now(),free=sl.filter(s=>s.start-n>=432e5&&!bk.some(b=>b.start<s.end&&b.end>s.start)),days=[...new Set(free.map(s=>ymd(s.start)))].sort(),day=days.includes(pd)?pd:(days[0]||ymd(n)),fs=new Set(free.map(s=>s.id)),
+  const n=Date.now(),free=sl.filter(s=>s.start-n>=864e5&&!bk.some(b=>b.start<s.end&&b.end>s.start)),days=[...new Set(free.map(s=>ymd(s.start)))].sort(),day=days.includes(pd)?pd:(days[0]||ymd(n)),fs=new Set(free.map(s=>s.id)),
    S=sel.map(id=>sl.find(x=>x.id===id)).filter(Boolean).sort((a,b)=>a.start-b.start),good=S.length>=2&&S.every((x,i)=>!i||x.start===S[i-1].end),mine=bk.filter(b=>b.ck===ck&&b.end>n-36e5).sort((x,y)=>x.start-y.start);
-  return`<h1>📚 Book a class for ${esc(kid.name)}</h1><p class="mu">🕒 All times are Pakistan time (PKT)</p>`+
+  pdays=days;return`<h1>📚 Book a class for ${esc(kid.name)}</h1><p class="mu">🕒 All times are Pakistan time (PKT)</p>`+
   (okm?`<div class="card" style="border-color:var(--ok)"><h2>✅ Request sent</h2><p>${esc(okm)}</p>${B('shm','📤 Share / copy','','p')} ${B('okx','Close')}</div>`:'')+
   (mine.length?`<div class="card"><h2>Your bookings</h2>${mine.map(b=>`<div class="it"><span>${esc(fmt(b.start))} – ${hp(b.end)}</span><b>${b.status==='confirmed'?'✅ Confirmed':'⏳ Waiting for confirmation'}</b></div>`).join('')}</div>`:'')+
-  `<div class="card"><h2>Pick your time</h2><p class="mu">Green boxes are free (30 min each). Tap boxes next to each other: minimum 2 boxes (1 hour). Booking closes 12 hours before class.</p>${strip(day,'pday',days)}`+(days.length?grid(day,(s,e,id)=>fs.has(id)?`<button class="box gr ${sel.includes(id)?'sel':''}" data-a="psel" data-v="${id}">${sel.includes(id)?'✓ ':''}${hp(s)}</button>`:`<button class="box gy" disabled>${hp(s)}</button>`):'<p>No free slots right now. Please check back later.</p>')+
+  `<div class="card"><h2>Pick your time</h2><p class="mu">Green boxes are free (30 min each). Tap boxes next to each other: minimum 2 boxes (1 hour). Booking closes 24 hours before class.</p><div class="row">${msel('pms',day.slice(0,7),[...new Set([...days.map(d=>d.slice(0,7)),day.slice(0,7)])].sort())}</div>${strip(day,'pday',days)}`+(days.length?grid(day,(s,e,id)=>fs.has(id)?`<button class="box gr ${sel.includes(id)?'sel':''}" data-a="psel" data-v="${id}">${sel.includes(id)?'✓ ':''}${hp(s)}</button>`:`<button class="box gy" disabled>${hp(s)}</button>`):'<p>No free slots right now. Please check back later.</p>')+
   `<p><b>${S.length?(good?`Selected: ${hp(S[0].start)}–${hp(S[S.length-1].end)} (${S.length/2} h)`:S.length<2?'Pick at least 2 boxes (1 hour)':'Boxes must be next to each other'):'Nothing selected yet'}</b></p>${B('book','Book class','','p')}</div>`+
   ((kid.files||[]).length?`<div class="card"><h2>Class material</h2>${kid.files.map(f=>`<div class="it"><a href="${esc(f.u)}" target="_blank" rel="noopener">${esc(f.t)}</a></div>`).join('')}</div>`:'')}
 
 function slotsHTML(){const fd=[...new Set(sl.map(x=>ymd(x.start)))];
-  return`<div class="card"><h2>Mark your free time</h2><p class="mu">🕒 Pakistan time (PKT). Tap a box to make it free (green). Orange = booked, grey = your own task. Parents must book at least 2 boxes (1 hour).</p>${strip(selD,'day',fd)}<div class="row"><input type="date" id="dd" value="${selD}">${B('fill','Fill 4–8 PM','16:00-20:00','s')}${B('fill','Fill 2–6 PM','14:00-18:00','s')}${B('clr','Clear free boxes','','s')}</div>`+
+  return`<div class="card"><h2>Mark your free time</h2><p class="mu">🕒 Pakistan time (PKT). Tap a box to make it free (green). Orange = booked, grey = your own task. Parents must book at least 2 boxes (1 hour).</p><div class="row">${msel('ms',selD.slice(0,7),[...new Set([selD.slice(0,7),...months12()])].sort())}</div>${strip(selD,'day',fd)}<div class="row"><input type="date" id="dd" value="${selD}">${B('fill','Fill 4–8 PM','16:00-20:00','s')}${B('fill','Fill 2–6 PM','14:00-18:00','s')}${B('clr','Clear free boxes','','s')}</div>`+
   grid(selD,(s,e,id)=>{const has=sl.some(x=>x.id===id),bd=bk.some(b=>b.start<e&&b.end>s),bz=ev.some(x=>!x.done&&x.start<e&&x.end>s);
     return bd?`<button class="box or" data-a="noop">${hp(s)}</button>`:bz?`<button class="box gy" data-a="noop">${hp(s)}</button>`:`<button class="box ${has?'gr':''}" data-a="tgl" data-v="${id}|${s}">${hp(s)}</button>`})+'</div>'}
 
